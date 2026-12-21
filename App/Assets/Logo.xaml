@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <DrawingImage x:Key="FreeMemoryLogo">
+  <DrawingImage.Drawing>
+   <DrawingGroup>
+    <GeometryDrawing Brush="#123B48">
+     <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,32,32" RadiusX="7" RadiusY="7"/></GeometryDrawing.Geometry>
+    </GeometryDrawing>
+    <GeometryDrawing Brush="#16736F" Geometry="M5 9 H27 A2 2 0 0 1 29 11 V20 A2 2 0 0 1 27 22 H5 A2 2 0 0 1 3 20 V11 A2 2 0 0 1 5 9 Z">
+     <GeometryDrawing.Pen><Pen Brush="#74EAD4" Thickness="1.5" LineJoin="Round"/></GeometryDrawing.Pen>
+    </GeometryDrawing>
+    <GeometryDrawing Geometry="M7 22 V26 M12 22 V26 M17 22 V26 M22 22 V26 M27 22 V26">
+     <GeometryDrawing.Pen><Pen Brush="#74EAD4" Thickness="2" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+    </GeometryDrawing>
+    <GeometryDrawing Brush="#D7FFF6" Geometry="M12 11 H24 V14 H15 V16 H22 V19 H15 V21 H12 Z"/>
+    <GeometryDrawing Geometry="M6 15 H9 M6 19 H9">
+     <GeometryDrawing.Pen><Pen Brush="#74EAD4" Thickness="1.7" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+    </GeometryDrawing>
+   </DrawingGroup>
+  </DrawingImage.Drawing>
+ </DrawingImage>
+</ResourceDictionary>

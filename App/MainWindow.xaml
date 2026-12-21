@@ -1,0 +1,261 @@
+<Window x:Class="FreeMemory.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="FreeMemory | Monitor de memória" Width="460" Height="650" MinWidth="350" MinHeight="320" ResizeMode="CanMinimize" Icon="Assets/FreeMemory.ico" UseLayoutRounding="True" SnapsToDevicePixels="True"
+ Background="#10141D" Foreground="#E8EEF8" FontFamily="Segoe UI" FontSize="14"
+ WindowStartupLocation="CenterScreen" Language="pt-BR">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Assets/Logo.xaml"/></ResourceDictionary.MergedDictionaries>
+  <SolidColorBrush x:Key="Muted" Color="#A6B4C8"/>
+  <Style TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#E8EEF8"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Caption" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Metric" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="25"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,8,0,8"/>
+  </Style>
+  <Style x:Key="Panel" TargetType="Border">
+   <Setter Property="Background" Value="#19212E"/>
+   <Setter Property="BorderBrush" Value="#303B4B"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="CornerRadius" Value="12"/>
+   <Setter Property="Padding" Value="16"/>
+  </Style>
+  <Style TargetType="ProgressBar">
+   <Setter Property="Height" Value="8"/>
+   <Setter Property="Background" Value="#303B4B"/>
+   <Setter Property="Foreground" Value="#60D5B9"/>
+   <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style TargetType="DataGrid">
+   <Setter Property="Background" Value="#19212E"/>
+   <Setter Property="Foreground" Value="#E8EEF8"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="GridLinesVisibility" Value="None"/>
+   <Setter Property="RowBackground" Value="#19212E"/>
+   <Setter Property="AlternatingRowBackground" Value="#202A39"/>
+   <Setter Property="AutoGenerateColumns" Value="False"/>
+   <Setter Property="IsReadOnly" Value="True"/>
+   <Setter Property="CanUserAddRows" Value="False"/>
+   <Setter Property="CanUserResizeRows" Value="False"/>
+   <Setter Property="CanUserSortColumns" Value="False"/>
+   <Setter Property="HeadersVisibility" Value="Column"/>
+   <Setter Property="RowHeight" Value="30"/>
+   <Setter Property="SelectionMode" Value="Single"/>
+  </Style>
+  <Style TargetType="DataGridColumnHeader">
+   <Setter Property="Background" Value="#273345"/>
+   <Setter Property="Foreground" Value="#B8C7DB"/>
+   <Setter Property="Padding" Value="8,7"/>
+   <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style TargetType="DataGridCell">
+   <Setter Property="Padding" Value="6,2"/>
+   <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+<Style x:Key="ActionButton" TargetType="Button">
+   <Setter Property="Background" Value="#74EAD4"/>
+   <Setter Property="Foreground" Value="#103437"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Padding" Value="18,12"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="2"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+       BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.88"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.75"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#E8F8FF"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.45"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource ActionButton}"/>
+  <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+   <Setter Property="Foreground" Value="#E8EEF8"/>
+   <Setter Property="Background" Value="#222E3D"/>
+   <Setter Property="BorderBrush" Value="#34475A"/>
+  </Style>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Grid>
+  <Grid x:Name="CompactView" KeyboardNavigation.TabNavigation="Continue">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="*"/>
+    <RowDefinition Height="Auto"/>
+   </Grid.RowDefinitions>
+   <ScrollViewer x:Name="CompactScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="22,18,22,0">
+    <DockPanel Margin="0,0,0,18">
+     <Image Source="{StaticResource FreeMemoryLogo}" Width="46" Height="46" Margin="0,0,12,0" VerticalAlignment="Center"/>
+     <StackPanel VerticalAlignment="Center">
+      <TextBlock Text="FreeMemory" FontSize="26" FontWeight="Bold"/>
+      <TextBlock Text="Monitor de memória do Windows" Style="{StaticResource Caption}"/>
+      <TextBlock x:Name="SimulationLabel" Text="Modo de simulação · limpeza fictícia" FontSize="13" FontWeight="SemiBold" Foreground="#FFCE81" Margin="0,3,0,0" Visibility="Collapsed"/>
+     </StackPanel>
+    </DockPanel>
+    <Border Style="{StaticResource Panel}" Padding="16" Margin="0,0,0,12">
+     <StackPanel>
+      <DockPanel>
+       <TextBlock Text="RAM física" Style="{StaticResource Caption}" FontWeight="SemiBold"/>
+       <TextBlock x:Name="CompactStatus" DockPanel.Dock="Right" Text="Aguardando leitura" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+      </DockPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,1,0,6" VerticalAlignment="Center">
+       <TextBlock x:Name="CompactPercent" Text="—" FontSize="46" FontWeight="SemiBold" Foreground="#74EAD4" VerticalAlignment="Bottom"/>
+       <TextBlock Text="em uso" FontSize="16" Margin="10,0,0,8" Foreground="#A6B4C8" VerticalAlignment="Bottom"/>
+      </StackPanel>
+      <ProgressBar x:Name="CompactRamBar" Height="12" Maximum="100" Foreground="#74EAD4" AutomationProperties.Name="Uso da memória RAM"/>
+      <UniformGrid Columns="3" Margin="0,13,0,0">
+       <StackPanel>
+        <TextBlock Text="Total" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="CompactTotal" Text="—" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0"/>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock Text="Em uso" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="CompactUsed" Text="—" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0"/>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock Text="Disponível" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="CompactAvailable" Text="—" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0" Foreground="#74EAD4"/>
+       </StackPanel>
+      </UniformGrid>
+      <TextBlock Text="A memória disponível inclui cache reutilizável." Style="{StaticResource Caption}" Margin="0,9,0,0"/>
+     </StackPanel>
+    </Border>
+    <Button x:Name="OptimizeButton" Content="_Otimizar" FontSize="17" Click="Optimize_Click" AutomationProperties.Name="Otimizar" TabIndex="0"/>
+    <TextBlock Text="Libera o cache de arquivos do Windows quando houver permissão." Style="{StaticResource Caption}" Margin="0,7,0,12"/>
+    <Border x:Name="FeedbackPanel" Background="#182732" BorderBrush="#344D58" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,6">
+     <StackPanel>
+      <TextBlock x:Name="OptimizationTitle" Text="Pronto para otimizar" Foreground="#74EAD4" FontSize="15" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="OptimizationDetails" Text="A limpeza é manual. A RAM disponível é atualizada continuamente." Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+      <StackPanel x:Name="AuthorizationPanel" Visibility="Collapsed" Margin="0,10,0,0">
+       <TextBlock x:Name="AuthorizationHint" Style="{StaticResource Caption}" Margin="0,0,0,6"/>
+       <Button x:Name="AuthorizeButton" Style="{StaticResource SecondaryButton}" Click="Authorize_Click" Padding="8,7" TabIndex="1"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
+    <Border x:Name="SuggestionsPanel" Visibility="Collapsed" Style="{StaticResource Panel}" Padding="12" Margin="0,6,0,6">
+     <StackPanel>
+      <TextBlock Text="Maiores processos acessíveis" FontSize="15" FontWeight="SemiBold"/>
+      <TextBlock Text="Memória privada comprometida" Style="{StaticResource Caption}" Margin="0,2,0,8"/>
+      <TextBlock x:Name="SuggestionList" Text="Aguardando leitura de processos." FontSize="13"/>
+      <TextBlock Text="Revise os apps que reconhece e não está usando. Salve seu trabalho antes de fechá-los manualmente." Style="{StaticResource Caption}" Margin="0,8,0,0"/>
+     </StackPanel>
+    </Border>
+   </StackPanel>
+   </ScrollViewer>
+   <StackPanel Grid.Row="1" Margin="22,6,22,14">
+    <Button x:Name="AdvancedButton" Content="_Avançado" Style="{StaticResource SecondaryButton}" Padding="14,8" Click="Advanced_Click" TabIndex="2" AutomationProperties.Name="Avançado"/>
+    <TextBlock Text="Desenvolvido por Nathan Sparapan" Foreground="#A6B4C8" FontSize="12" HorizontalAlignment="Center" Margin="0,9,0,0"/>
+   </StackPanel>
+  </Grid>
+  <Grid x:Name="AdvancedView" Visibility="Collapsed">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="*"/>
+    <RowDefinition Height="Auto"/>
+   </Grid.RowDefinitions>
+   <DockPanel Margin="22,18,22,12">
+    <Button x:Name="BackButton" DockPanel.Dock="Left" Content="_Voltar" Style="{StaticResource SecondaryButton}" Padding="12,8" Click="Back_Click" TabIndex="0" AutomationProperties.Name="Voltar" Margin="0,0,12,0"/>
+    <Image Source="{StaticResource FreeMemoryLogo}" Width="36" Height="36" Margin="0,0,9,0"/>
+    <StackPanel VerticalAlignment="Center">
+     <TextBlock Text="FreeMemory" FontSize="23" FontWeight="Bold"/>
+     <TextBlock Text="Monitor avançado" Style="{StaticResource Caption}"/>
+    </StackPanel>
+   </DockPanel>
+   <ScrollViewer x:Name="AdvancedScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="22,0,22,12">
+     <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Text="RAM física em uso" Style="{StaticResource Caption}"/>
+       <TextBlock x:Name="RamText" Text="Aguardando..." Style="{StaticResource Metric}"/>
+       <ProgressBar x:Name="RamBar" Maximum="100"/>
+       <TextBlock x:Name="AvailableText" Text="Disponível: —" Margin="0,8,0,0"/>
+       <TextBlock Text="Inclui memória de cache reutilizável." Style="{StaticResource Caption}"/>
+       <Viewbox Height="55" Stretch="Fill" Margin="0,10,0,0">
+        <Canvas Width="300" Height="52">
+         <Line X1="0" X2="300" Y1="26" Y2="26" Stroke="#34475A" StrokeDashArray="3 3"/>
+         <Line X1="0" X2="300" Y1="50" Y2="50" Stroke="#34475A"/>
+         <Path x:Name="RamHistory" Stroke="#74EAD4" StrokeThickness="2.3"/>
+        </Canvas>
+       </Viewbox>
+       <TextBlock Text="RAM em uso · últimos 60 s" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Text="Memória comprometida" Style="{StaticResource Caption}"/>
+       <TextBlock x:Name="CommitText" Text="Aguardando..." Style="{StaticResource Metric}"/>
+       <ProgressBar x:Name="CommitBar" Maximum="100" Foreground="#9BB7FF"/>
+       <TextBlock x:Name="CommitPercentText" Text="Do limite atual: —" Margin="0,8,0,0"/>
+       <TextBlock Text="Memória virtual comprometida pelo sistema." Style="{StaticResource Caption}"/>
+       <Viewbox Height="55" Stretch="Fill" Margin="0,10,0,0">
+        <Canvas Width="300" Height="52">
+         <Line X1="0" X2="300" Y1="26" Y2="26" Stroke="#34475A" StrokeDashArray="3 3"/>
+         <Line X1="0" X2="300" Y1="50" Y2="50" Stroke="#34475A"/>
+         <Path x:Name="CommitHistory" Stroke="#9BB7FF" StrokeThickness="2.3"/>
+        </Canvas>
+       </Viewbox>
+       <TextBlock Text="Comprometimento · últimos 60 s" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Text="Paginação (páginas/s)" Style="{StaticResource Caption}"/>
+       <TextBlock x:Name="PagesText" Text="— / —" Style="{StaticResource Metric}"/>
+       <TextBlock Text="Entrada / saída de páginas por disco"/>
+       <TextBlock Text="Pode incluir arquivos mapeados em memória." Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Text="Processos por memória privada" FontSize="17" FontWeight="SemiBold"/>
+       <TextBlock Text="Memória particular comprometida pelo processo." Style="{StaticResource Caption}" Margin="0,2,0,8"/>
+       <DataGrid x:Name="PrivateGrid" Height="220">
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="Processo" Binding="{Binding Name}" Width="*"/>
+         <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="59"/>
+         <DataGridTextColumn Header="Privada (MiB)" Binding="{Binding PrivateMiB}" Width="100"/>
+        </DataGrid.Columns>
+       </DataGrid>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Panel}">
+      <StackPanel>
+       <TextBlock Text="Maiores crescimentos recentes" FontSize="17" FontWeight="SemiBold"/>
+       <TextBlock Text="Variação positiva entre leituras em até 60 s." Style="{StaticResource Caption}" Margin="0,2,0,8"/>
+       <DataGrid x:Name="GrowthGrid" Height="220">
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="Processo" Binding="{Binding Name}" Width="*"/>
+         <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="55"/>
+         <DataGridTextColumn Header="+ MiB" Binding="{Binding GrowthMiB}" Width="72"/>
+         <DataGridTextColumn Header="Tempo" Binding="{Binding Interval}" Width="65"/>
+        </DataGrid.Columns>
+       </DataGrid>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </ScrollViewer>
+   <StackPanel Grid.Row="2" Margin="22,6,22,13">
+    <TextBlock x:Name="StatusText" Text="Iniciando coleta..." Style="{StaticResource Caption}"/>
+    <TextBlock Text="Dados locais · sessão atual" Style="{StaticResource Caption}" FontSize="12" Margin="0,2,0,0"/>
+   </StackPanel>
+  </Grid>
+ </Grid>
+</Window>

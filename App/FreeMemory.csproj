@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>Assets/FreeMemory.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>FreeMemory</Product>
+    <AssemblyTitle>FreeMemory</AssemblyTitle>
+    <Authors>Nathan Sparapan</Authors>
+    <Company>Nathan Sparapan</Company>
+    <Description>Desenvolvido por Nathan Sparapan</Description>
+    <Copyright>Desenvolvido por Nathan Sparapan</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Windows/FreeMemory.Windows.csproj" />
+    <Resource Include="Assets/FreeMemory.ico"/>
+  </ItemGroup>
+</Project>
+

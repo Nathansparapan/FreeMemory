@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>FreeMemory.CacheService</AssemblyName>
+    <Authors>Nathan Sparapan</Authors>
+    <Company>Nathan Sparapan</Company>
+    <Product>FreeMemory</Product>
+    <Description>Componente opcional restrito de limpeza manual</Description>
+    <ApplicationManifest>../App/app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Windows/FreeMemory.Windows.csproj"/></ItemGroup>
+</Project>
