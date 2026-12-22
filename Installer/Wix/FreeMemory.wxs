@@ -1,0 +1,42 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="FreeMemory" Manufacturer="Nathan Sparapan" Version="1.0.7"
+           ProductCode="{CC8D0976-0769-4E5B-9561-88AE5F6AA8A4}"
+           UpgradeCode="{248933E4-0A3C-4A86-B9FA-A479B27162A3}"
+           Scope="perMachine" InstallerVersion="500" Language="1046" Compressed="yes">
+    <MajorUpgrade Schedule="afterInstallInitialize" MigrateFeatures="no"
+                  DowngradeErrorMessage="Já existe uma versão mais recente do FreeMemory." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="MsiLogging" Value="voicewarmupx" />
+    <Property Id="ARPCOMMENTS" Value="Desenvolvido por Nathan Sparapan" />
+    <Property Id="OSBUILD" Secure="yes">
+      <RegistrySearch Id="WindowsBuildNumber" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR (VersionNT64 AND OSBUILD &gt;= 10240)" Message="O FreeMemory requer Windows 10 ou 11 x64." />
+    <Launch Condition="ALLUSERS=1" Message="A instalação precisa ser realizada para todo o computador." />
+    <InstallUISequence><AppSearch Before="LaunchConditions" /></InstallUISequence>
+    <InstallExecuteSequence><AppSearch Before="LaunchConditions" /></InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="InstallFolder" Name="FreeMemory">
+        <Directory Id="ServiceDir" Name="Service" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="StateDir" Name="FreeMemoryCache" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Icon Id="FreeMemoryIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="FreeMemoryIcon.ico" />
+    <Feature Id="Monitor" Title="Monitor FreeMemory" Description="Monitor de RAM e bandeja do Windows" Level="1" AllowAbsent="no" AllowAdvertise="no">
+      <ComponentGroupRef Id="MonitorFiles" />
+      <Feature Id="CacheService" Title="Otimização autorizada" Description="Componente opcional de limpeza do cache de arquivos, com privilégios restritos" Level="1" AllowAdvertise="no">
+        <ComponentGroupRef Id="ServiceFiles" />
+        <ComponentGroupRef Id="StateFiles" />
+      </Feature>
+    </Feature>
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.InformationPath)" />
+  </Package>
+</Wix>

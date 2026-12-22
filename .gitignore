@@ -1,12 +1,8 @@
 bin/
 obj/
-dist/
-.local/
 .vs/
-TestResults/
-*.log
 *.user
-*.suo
-*.msi
-.env
-.env.*
+.local/
+dist/
+*.log
+.wix/

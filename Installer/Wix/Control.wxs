@@ -1,0 +1,19 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="FreeMemory QA - controle inofensivo" Manufacturer="Nathan Sparapan" Version="1.0.0"
+           ProductCode="{06CA0988-9B8E-4889-AD59-0E99B149446D}" UpgradeCode="{366E87B1-D7D1-4C01-BBA5-6DDF23458DF7}"
+           Scope="perMachine" InstallerVersion="500" Language="1046" Compressed="yes">
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="MsiLogging" Value="voicewarmupx" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="ControlDir" Name="FreeMemory-QA-Control">
+        <Component Id="ProbeFile" Guid="{02476F15-EDF4-4543-95DC-57B07831E4CA}">
+          <File Id="Probe" Source="$(var.ProbePath)" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="ProbeFeature" Title="Arquivo de teste" Level="1" AllowAbsent="no"><ComponentRef Id="ProbeFile" /></Feature>
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.InformationPath)" />
+  </Package>
+</Wix>
