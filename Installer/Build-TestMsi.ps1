@@ -9,6 +9,8 @@ param(
 # It does not call msiexec or register/start a service.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$distributionVersion = '1.0.4'
+$distributionProductCode = '{ED1390B4-2220-4FA1-A96D-B1BA73C55BA8}'
 if ($Distribution) {
     if ($AuthorizedUserSid) { throw 'Distribution accepts local interactive users; do not supply a personal SID.' }
     $sid = [Security.Principal.SecurityIdentifier]::new('S-1-5-4')
@@ -31,7 +33,7 @@ $stateDir = Join-Path $stage 'state'
 $tables = Join-Path $stage 'tables'
 New-Item -ItemType Directory -Force -Path $appDir,$serviceDir,$stateDir,$tables,$OutputDirectory | Out-Null
 
-$runtimeOptions = if ($Distribution) { @('-r','win-x64','--self-contained','true',"-p:RuntimeFrameworkVersion=$RuntimeVersion",'-p:SatelliteResourceLanguages=pt-BR') } else { @('--no-self-contained') }
+[string[]]$runtimeOptions = if ($Distribution) { @('-r','win-x64','--self-contained','true',"-p:RuntimeFrameworkVersion=$RuntimeVersion",'-p:SatelliteResourceLanguages=pt-BR',"-p:Version=$distributionVersion",'-p:DebugType=None','-p:DebugSymbols=false','-p:ContinuousIntegrationBuild=true') } else { @('--no-self-contained') }
 dotnet publish (Join-Path $root 'App/FreeMemory.csproj') -c Release @runtimeOptions --artifacts-path (Join-Path $stage 'app-artifacts') -o $appDir --nologo -m:1 -p:NuGetAudit=false -p:UseSharedCompilation=false
 if ($LASTEXITCODE -ne 0) { throw 'App publish failed.' }
 dotnet publish (Join-Path $root 'Service/FreeMemory.CacheService.csproj') -c Release @runtimeOptions --artifacts-path (Join-Path $stage 'service-artifacts') -o $serviceDir --nologo -m:1 -p:NuGetAudit=false -p:UseSharedCompilation=false
@@ -39,7 +41,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Service publish failed.' }
 [IO.File]::WriteAllText((Join-Path $serviceDir 'authorized.sid'), $sid.Value, [Text.Encoding]::ASCII)
 [IO.File]::WriteAllText((Join-Path $stateDir 'cooldown.txt'), '0', [Text.Encoding]::ASCII)
 
-$packageName = if ($Distribution) { 'FreeMemory-1.0.0-x64.msi' } else { 'FreeMemory-Test.msi' }
+$packageName = if ($Distribution) { "FreeMemory-$distributionVersion-x64-candidato.msi" } else { 'FreeMemory-Test.msi' }
 $msiPath = Join-Path $stage $packageName
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $db = $installer.OpenDatabase($msiPath,3)
@@ -70,9 +72,9 @@ function New-ComponentGuid([string]$key) {
 }
 
 $productName = if ($Distribution) { 'FreeMemory' } else { 'FreeMemory - isolated test' }
-$productVersion = if ($Distribution) { '1.0.0' } else { '0.3.3' }
-$productCode = if ($Distribution) { '{5BF04A9B-18C1-4B88-A085-36392CF19100}' } else { '{8235F73B-C361-490F-9E66-3F4C8FA53E48}' }
-$secureProperties = if ($Distribution) { 'OLDPRODUCTS;NEWERPRODUCTS' } else { 'ENABLECACHE' }
+$productVersion = if ($Distribution) { $distributionVersion } else { '0.3.3' }
+$productCode = if ($Distribution) { $distributionProductCode } else { '{8235F73B-C361-490F-9E66-3F4C8FA53E48}' }
+$secureProperties = if ($Distribution) { 'OLDPRODUCTS;NEWERPRODUCTS;OSBUILD' } else { 'ENABLECACHE' }
 $properties = @(
     ,@('ProductName',$productName)
     ,@('ProductVersion',$productVersion)
@@ -86,7 +88,7 @@ $properties = @(
     ,@('ARPNOMODIFY','1')
     ,@('ARPCOMMENTS','Desenvolvido por Nathan Sparapan')
 )
-if ($Distribution) { $properties += ,@('DefaultUIFont','NormalFont'); $properties += ,@('MsiLogging','voicewarmupx'); $properties += ,@('ARPPRODUCTICON','FreeMemoryIcon.ico'); $properties += ,@('ARPNOREPAIR','1') }
+if ($Distribution) { $properties += ,@('DefaultUIFont','NormalFont'); $properties += ,@('MsiLogging','voicewarmupx'); $properties += ,@('ARPPRODUCTICON','FreeMemoryIcon.ico'); $properties += ,@('ARPNOREPAIR','1'); $properties += ,@('MsiHiddenProperties','FreeMemoryLaunchContext') }
 Import-Table 'Property' @('Property','Value') @('s72','l0') @('Property') $properties
 
 $directories = @(
@@ -110,13 +112,13 @@ if (!$Distribution) { Import-Table 'Condition' @('Feature_','Level','Condition')
 $launchConditions = @(,@('VersionNT64','Windows x64 is required.'))
 if ($Distribution) {
     $launchConditions = @(
-        ,@('VersionNT64 AND VersionNT >= 1000','O FreeMemory requer Windows 10 ou Windows 11 de 64 bits.')
+        ,@('Installed OR (VersionNT64 AND OSBUILD >= 10240)','O FreeMemory requer Windows 10 ou Windows 11 de 64 bits.')
         ,@('ALLUSERS=1','A instalação precisa ser realizada para todo o computador.')
         ,@('NOT NEWERPRODUCTS','Já existe uma versão mais recente do FreeMemory instalada.')
     )
     $upgradeRows = @(
-        ,@('{248933E4-0A3C-4A86-B9FA-A479B27162A3}','','1.0.0','',0,'','OLDPRODUCTS')
-        ,@('{248933E4-0A3C-4A86-B9FA-A479B27162A3}','1.0.0','','',2,'','NEWERPRODUCTS')
+        ,@('{248933E4-0A3C-4A86-B9FA-A479B27162A3}','',$productVersion,'',0,'','OLDPRODUCTS')
+        ,@('{248933E4-0A3C-4A86-B9FA-A479B27162A3}',$productVersion,'','',2,'','NEWERPRODUCTS')
     )
     Import-Table 'Upgrade' @('UpgradeCode','VersionMin','VersionMax','Language','Attributes','Remove','ActionProperty') @('s38','S20','S20','S255','i4','S255','s72') @('UpgradeCode','VersionMin','VersionMax','Language','Attributes') $upgradeRows
     # The two property-only actions discard caller-supplied product-code lists
@@ -124,8 +126,26 @@ if ($Distribution) {
     $clearUpgradeProperties = @(
         ,@('ClearOldProducts',51,'OLDPRODUCTS','[FreeMemoryEmpty]')
         ,@('ClearNewerProducts',51,'NEWERPRODUCTS','[FreeMemoryEmpty]')
+        ,@('CaptureOriginalContext',65,'LaunchGuard','CaptureOriginalContext')
+        ,@('LaunchInstalledMonitor',65,'LaunchGuard','LaunchInstalledMonitor')
     )
     Import-Table 'CustomAction' @('Action','Type','Source','Target') @('s72','i2','S72','S255') @('Action') $clearUpgradeProperties
+    & (Join-Path $PSScriptRoot 'Build-LaunchGuard.ps1') -OutputDirectory $stage -RunTests
+    $binaryTable = $db.OpenView('CREATE TABLE `Binary` (`Name` CHAR(72) NOT NULL, `Data` OBJECT NOT NULL PRIMARY KEY `Name`)')
+    $binaryTable.Execute()
+    $binaryTable.Close()
+    $binaryView = $db.OpenView('INSERT INTO `Binary` (`Name`, `Data`) VALUES (?, ?)')
+    $binaryRecord = $installer.CreateRecord(2)
+    $binaryRecord.StringData(1) = 'LaunchGuard'
+    $binaryRecord.SetStream(2,(Join-Path $stage 'LaunchGuard.dll'))
+    $binaryView.Execute($binaryRecord)
+    $binaryView.Close()
+    # VersionNT reports 603 on Windows 10/11 for MSI compatibility. Read the
+    # actual OS build from the 64-bit registry using a native MSI search.
+    # AppSearch requires the Signature table even for a registry-only lookup.
+    Import-Table 'Signature' @('Signature','FileName','MinVersion','MaxVersion','MinSize','MaxSize','MinDate','MaxDate','Languages') @('s72','l255','S20','S20','I4','I4','I4','I4','S255') @('Signature') @()
+    Import-Table 'AppSearch' @('Property','Signature_') @('s72','s72') @('Property','Signature_') (,@('OSBUILD','WindowsBuildNumber'))
+    Import-Table 'RegLocator' @('Signature_','Root','Key','Name','Type') @('s72','i2','s255','S255','I2') @('Signature_') (,@('WindowsBuildNumber',2,'SOFTWARE\Microsoft\Windows NT\CurrentVersion','CurrentBuildNumber',18))
 }
 Import-Table 'LaunchCondition' @('Condition','Description') @('s255','l255') @('Condition') $launchConditions
 
@@ -255,13 +275,16 @@ if ($Distribution) {
     $execute += ,@('ClearOldProducts','',40)
     $execute += ,@('ClearNewerProducts','',45)
     $execute += ,@('FindRelatedProducts','NOT Installed',50)
+    $execute += ,@('AppSearch','',90)
     $execute += ,@('RemoveExistingProducts','OLDPRODUCTS',1520)
     $execute += ,@('RemoveShortcuts','',3200)
     $execute += ,@('CreateShortcuts','',4500)
 }
 Import-Table 'InstallExecuteSequence' @('Action','Condition','Sequence') @('s72','S255','I2') @('Action') $execute
 if ($Distribution) {
-    # Native MSI dialogs; no executable custom action, command interpreter or external bootstrapper.
+    # Native MSI dialogs. Only the client-side launch guard is allowed to start
+    # the monitor, after verifying the original non-elevated interactive logon.
+    $launchCondition = 'UILevel=5 AND NOT Installed AND (NOT REMOVE OR REMOVE~="CacheService") AND &Monitor=3 AND NOT REINSTALL AND NOT RESUME AND NOT AFTERREBOOT'
     $dialogs = @(
         ,@('ReadyDialog',50,50,370,220,3,'Instalação do FreeMemory','Install','Install','Cancel')
         ,@('ProgressDialog',50,50,370,150,5,'FreeMemory','Cancel','','Cancel')
@@ -277,7 +300,7 @@ if ($Distribution) {
     )
     Import-Table 'TextStyle' @('TextStyle','FaceName','Size','Color','StyleBits') @('s72','l32','i2','I4','I2') @('TextStyle') $styles
     $controls = @(
-        ,@('ReadyDialog','Title','Text',18,14,334,29,3,'','{\TitleFont}FreeMemory 1.0.0','','')
+        ,@('ReadyDialog','Title','Text',18,14,334,29,3,'',"{\TitleFont}FreeMemory $productVersion",'','')
         ,@('ReadyDialog','Intro','Text',18,50,334,35,3,'','Monitor de memória para Windows. O instalador inclui os componentes .NET necessários.','','')
         ,@('ReadyDialog','Permission','Text',18,91,334,18,3,'','{\CaptionFont}Autorização da limpeza manual','','')
         ,@('ReadyDialog','PermissionText','Text',18,111,334,49,3,'','A instalação completa autoriza os usuários conectados localmente a usar Otimizar, com o serviço restrito e intervalo mínimo de 60 segundos.','','')
@@ -293,7 +316,7 @@ if ($Distribution) {
         ,@('CancelDialog','Yes','PushButton',92,61,70,22,3,'','Sim','No','')
         ,@('CancelDialog','No','PushButton',174,61,70,22,3,'','Não','Yes','')
         ,@('SuccessDialog','Title','Text',18,14,334,29,3,'','{\TitleFont}Operação concluída','','')
-        ,@('SuccessDialog','Text','Text',18,51,334,40,3,'','Ao instalar o FreeMemory, você poderá abri-lo pelo menu Iniciar.','','')
+        ,@('SuccessDialog','Text','Text',18,51,334,45,3,'','Em uma instalação interativa, o FreeMemory abre na bandeja ao concluir, se a sessão do usuário puder ser confirmada. O atalho fica no menu Iniciar.','','')
         ,@('SuccessDialog','Done','PushButton',270,101,82,22,3,'','Concluir','Done','')
         ,@('FailureDialog','Title','Text',18,14,334,29,3,'','{\TitleFont}Instalação não concluída','','')
         ,@('FailureDialog','Text','Text',18,50,334,29,3,'','O Windows Installer não conseguiu concluir a operação.','','')
@@ -309,18 +332,21 @@ if ($Distribution) {
         ,@('ProgressDialog','Cancel','SpawnDialog','CancelDialog','1',1)
         ,@('CancelDialog','Yes','EndDialog','Exit','1',1)
         ,@('CancelDialog','No','EndDialog','Return','1',1)
-        ,@('SuccessDialog','Done','EndDialog','Return','1',1)
+        ,@('SuccessDialog','Done','DoAction','LaunchInstalledMonitor',"FreeMemoryLaunchContext AND $launchCondition",1)
+        ,@('SuccessDialog','Done','EndDialog','Return','1',2)
         ,@('FailureDialog','Close','EndDialog','Return','1',1)
     )
     Import-Table 'ControlEvent' @('Dialog_','Control_','Event','Argument','Condition','Ordering') @('s72','s50','s50','s255','S255','I2') @('Dialog_','Control_','Event','Argument','Condition') $events
     Import-Table 'EventMapping' @('Dialog_','Control_','Event','Attribute') @('s72','s50','s50','s50') @('Dialog_','Control_','Event') (,@('ProgressDialog','Progress','SetProgress','Progress'))
     $ui = @(
+        ,@('AppSearch','',90)
         ,@('LaunchConditions','',100)
         ,@('ValidateProductID','',700)
         ,@('CostInitialize','',800)
         ,@('FileCost','',900)
         ,@('CostFinalize','',1000)
         ,@('ReadyDialog','NOT Installed',1250)
+        ,@('CaptureOriginalContext',$launchCondition,1260)
         ,@('ProgressDialog','',1270)
         ,@('ExecuteAction','',1300)
         ,@('SuccessDialog','',-1)
@@ -356,7 +382,7 @@ $view.Close()
 $summary = $db.SummaryInformation(20)
 $summary.Property(1) = 1252
 $summary.Property(2) = 'Installation Database'
-$summary.Property(3) = if ($Distribution) { 'FreeMemory 1.0.0 - instalação x64' } else { 'FreeMemory isolated test package' }
+$summary.Property(3) = if ($Distribution) { "FreeMemory $productVersion - instalação x64" } else { 'FreeMemory isolated test package' }
 $summary.Property(4) = 'Nathan Sparapan'
 $summary.Property(7) = 'x64;1046'
 $summary.Property(9) = ([guid]::NewGuid()).ToString('B').ToUpperInvariant()

@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/FreeMemory.Core.csproj" />
+    <Compile Remove="Ui/**/*.cs" />
   </ItemGroup>
 </Project>

@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using FreeMemory.Core;
+using Forms = System.Windows.Forms;
 
 namespace FreeMemory;
 
@@ -13,9 +14,15 @@ public partial class MainWindow : Window
 {
     private readonly WindowsSampler sampler = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly OptimizationSchedule optimizationSchedule = new(TimeProvider.System);
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? automaticCancellation;
+    private readonly Forms.NotifyIcon trayIcon;
+    private readonly Forms.ContextMenuStrip trayMenu;
+    private readonly System.Drawing.Icon trayImage;
     private readonly List<Snapshot> history = new();
     private IReadOnlyList<ProcessRow> topProcesses = Array.Empty<ProcessRow>();
-    private bool sampling, closing, optimizing;
+    private bool sampling, closing, started;
     private readonly bool simulation;
     private readonly SimulationScenario scenario;
     private const double CompactWidth = 460, CompactHeight = 650;
@@ -26,6 +33,30 @@ public partial class MainWindow : Window
         scenario = ((App)Application.Current).Simulation;
         simulation = scenario != SimulationScenario.None;
         SimulationLabel.Visibility = simulation ? Visibility.Visible : Visibility.Collapsed;
+        if (scenario == SimulationScenario.Pressure)
+            SimulationLabel.Text = "Modo de simulação · pressão e limpeza fictícias";
+        AutoOptimizationCheckBox.Checked += AutoOptimizationChanged;
+        AutoOptimizationCheckBox.Unchecked += AutoOptimizationChanged;
+
+        using (var stream = Application.GetResourceStream(new Uri("Assets/FreeMemory.ico", UriKind.Relative)).Stream)
+        using (var image = new System.Drawing.Icon(stream))
+            trayImage = (System.Drawing.Icon)image.Clone();
+        trayMenu = new Forms.ContextMenuStrip();
+        trayMenu.Items.Add("Restaurar", null, (_, _) => Dispatcher.InvokeAsync(RestoreFromTray));
+        trayMenu.Items.Add("Sair", null, (_, _) => Dispatcher.InvokeAsync(Close));
+        trayIcon = new Forms.NotifyIcon { Icon = trayImage, Text = "FreeMemory · Monitoramento ativo", ContextMenuStrip = trayMenu };
+        trayIcon.MouseClick += (_, args) =>
+        {
+            if (args.Button == Forms.MouseButtons.Left) Dispatcher.InvokeAsync(RestoreFromTray);
+        };
+        StateChanged += (_, _) =>
+        {
+            if (!closing && WindowState == WindowState.Minimized)
+            {
+                trayIcon.Visible = true;
+                Hide();
+            }
+        };
         PreviewKeyDown += (_, args) =>
         {
             if (args.Key == Key.Escape && AdvancedView.Visibility == Visibility.Visible)
@@ -37,17 +68,48 @@ public partial class MainWindow : Window
         timer.Tick += (_, _) => Capture();
         Loaded += (_, _) =>
         {
-            FitWindow(CompactWidth, CompactHeight);
+            StartMonitoring();
             AdvancedButton.Focus();
-            Capture();
-            timer.Start();
         };
         Closed += (_, _) =>
         {
             closing = true;
             timer.Stop();
+            optimizationSchedule.Stop();
+            lifetime.Cancel();
+            lifetime.Dispose();
+            trayIcon.Visible = false;
+            trayIcon.Dispose();
+            trayMenu.Dispose();
+            trayImage.Dispose();
             if (!sampling) sampler.Dispose();
         };
+    }
+
+    private void StartMonitoring()
+    {
+        if (started || closing) return;
+        started = true;
+        FitWindow(CompactWidth, CompactHeight);
+        Capture();
+        timer.Start();
+    }
+
+    internal void StartInTray()
+    {
+        // Create the underlying window handle without showing a window or taking focus.
+        new WindowInteropHelper(this).EnsureHandle();
+        StartMonitoring();
+        trayIcon.Visible = true;
+    }
+
+    internal void RestoreFromTray()
+    {
+        if (closing) return;
+        WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        trayIcon.Visible = false;
     }
 
     private async void Capture()
@@ -58,6 +120,9 @@ public partial class MainWindow : Window
         {
             var snapshot = await Task.Run(sampler.Capture);
             if (closing) return;
+            if (scenario == SimulationScenario.Pressure)
+                snapshot = snapshot with { Memory = SimulatedPressure(snapshot.Time) };
+            optimizationSchedule.Observe(snapshot.Memory);
             history.Add(snapshot);
             history.RemoveAll(s => snapshot.Time - s.Time > TimeSpan.FromSeconds(60));
             while (history.Count > 40) history.RemoveAt(0);
@@ -65,6 +130,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
+            if (closing) return;
+            optimizationSchedule.Observe(null);
             StatusText.Text = "Falha temporária na coleta. Nova tentativa em instantes.";
             ClearCompact();
             RamHistory.Data = CommitHistory.Data = null;
@@ -81,6 +148,7 @@ public partial class MainWindow : Window
         {
             sampling = false;
             if (closing) sampler.Dispose();
+            else if (optimizationSchedule.TryBeginAutomatic()) _ = RunOptimization(true);
         }
     }
 
@@ -200,39 +268,88 @@ public partial class MainWindow : Window
         }
     }
 
+    private void AutoOptimizationChanged(object sender, RoutedEventArgs e)
+    {
+        if (closing) return;
+        bool enabled = AutoOptimizationCheckBox.IsChecked == true;
+        optimizationSchedule.SetEnabled(enabled);
+        if (!enabled) automaticCancellation?.Cancel();
+        AutoStatusText.Text = enabled
+            ? "Ativa · verifica pressão e cache a cada 60 s."
+            : "Desligada · verificação a cada 60 s quando ativa.";
+    }
+
     private async void Optimize_Click(object sender, RoutedEventArgs e)
     {
-        if (optimizing || closing) return;
-        optimizing = true;
+        if (!closing && optimizationSchedule.TryBeginManual()) await RunOptimization(false);
+    }
+
+    private async Task RunOptimization(bool automatic)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        if (automatic) automaticCancellation = cancellation;
         OptimizeButton.IsEnabled = false;
         AuthorizationPanel.Visibility = SuggestionsPanel.Visibility = Visibility.Collapsed;
-        OptimizationTitle.Text = simulation ? "Simulando limpeza..." : "Solicitando limpeza...";
+        OptimizationTitle.Text = automatic ? "Otimização automática em andamento..."
+            : simulation ? "Simulando limpeza..." : "Solicitando limpeza...";
         OptimizationDetails.Text = "Aguardando o resultado da operação.";
         OptimizationTitle.Foreground = new SolidColorBrush(Color.FromRgb(155, 183, 255));
+        OptimizationResult result = new(OptimizationState.Unavailable, Detail: "A solicitação ficou indisponível.");
         try
         {
-            Func<OptimizationResult> optimize = simulation ? SimulateInitial : OptimizeReal;
-            var result = await Task.Run(optimize);
-            if (!closing) RenderOptimization(result);
+            result = await Task.Run(() =>
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                return simulation ? SimulateInitial() : OptimizeReal(automatic, cancellation.Token);
+            });
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or System.ComponentModel.Win32Exception)
         {
-            if (!closing)
-                RenderOptimization(new(OptimizationState.Unavailable, Detail: "A API de limpeza do Windows está indisponível."));
+            result = new(OptimizationState.Unavailable, Detail: "A API de limpeza do Windows está indisponível.");
         }
+        catch (OperationCanceledException) { result = new(OptimizationState.Unavailable, Detail: "Solicitação cancelada."); }
         finally
         {
-            optimizing = false;
-            if (!closing) OptimizeButton.IsEnabled = true;
+            if (automatic) automaticCancellation = null;
+            optimizationSchedule.Complete(automatic, result);
+            if (!closing)
+            {
+                OptimizeButton.IsEnabled = true;
+                RenderOptimization(result, automatic);
+                if (automatic && !optimizationSchedule.Enabled && AutoOptimizationCheckBox.IsChecked == true)
+                {
+                    AutoOptimizationCheckBox.IsChecked = false;
+                    AutoStatusText.Text = "Pausada · confira o resultado e reative se necessário.";
+                }
+            }
         }
     }
 
-    private static OptimizationResult OptimizeReal() =>
-        InstalledCacheClient.TryOptimize() ?? WindowsCacheOptimizer.Optimize();
+    private static OptimizationResult OptimizeReal(bool automatic, CancellationToken cancellation)
+    {
+        if (automatic)
+        {
+            // Automatic requests only use the explicitly authorized installed component.
+            return InstalledCacheClient.TryOptimize(cancellation,
+                () => OptimizationSchedule.HasPressureAndExcessCache(WindowsSampler.ReadAutomaticMemory())) ??
+                new(OptimizationState.AuthorizationUnavailable, Detail: "Componente autorizado de limpeza indisponível.");
+        }
+        var installed = InstalledCacheClient.TryOptimize(cancellation);
+        cancellation.ThrowIfCancellationRequested();
+        return installed ?? WindowsCacheOptimizer.Optimize();
+    }
+
+    private static MemorySample SimulatedPressure(DateTimeOffset time)
+    {
+        const ulong MiB = 1024 * 1024;
+        return new(time, 16384 * MiB, 256 * MiB, 16000 * MiB, 24000 * MiB, 10, 10,
+            2048 * MiB, 64 * MiB, 0, true);
+    }
 
     private OptimizationResult SimulateInitial() => scenario switch
     {
         SimulationScenario.Success or SimulationScenario.Approved => SimulateOptimization(false),
+        SimulationScenario.Pressure => SimulateOptimization(false, pressure: true),
         SimulationScenario.Zero => SimulateOptimization(true),
         SimulationScenario.Denied => CacheOptimization.AuthorizationNotGranted(AuthorizationFailure.Denied),
         SimulationScenario.Cancelled => CacheOptimization.AuthorizationNotGranted(AuthorizationFailure.Cancelled),
@@ -240,25 +357,26 @@ public partial class MainWindow : Window
         _ => new(OptimizationState.PermissionDenied, Detail: "O Windows exige permissão adicional para esta limpeza.")
     };
 
-    private static OptimizationResult SimulateOptimization(bool zero)
+    private static OptimizationResult SimulateOptimization(bool zero, bool pressure = false)
     {
         const ulong MiB = 1024 * 1024;
         var samples = new Queue<CacheReading>(new[]
         {
-            new CacheReading(300 * MiB, 1600 * MiB),
-            new CacheReading((zero ? 300UL : 100UL) * MiB, 1650 * MiB)
+            new CacheReading((pressure ? 2048UL : 300UL) * MiB, (pressure ? 256UL : 1600UL) * MiB),
+            new CacheReading((pressure ? 1024UL : zero ? 300UL : 100UL) * MiB,
+                (pressure ? 1024UL : 1650UL) * MiB)
         });
         return CacheOptimization.Run(() => samples.Dequeue(), () => new(CacheCommandState.Completed));
     }
 
     private void Authorize_Click(object sender, RoutedEventArgs e)
     {
-        if (optimizing || closing) return;
+        if (optimizationSchedule.Busy || closing) return;
         // The portable build does not have an administrator-installed, protected service.
         RenderOptimization(CacheOptimization.AuthorizationNotGranted(AuthorizationFailure.Unavailable));
     }
 
-    private void RenderOptimization(OptimizationResult result)
+    private void RenderOptimization(OptimizationResult result, bool automatic = false)
     {
         var (title, color) = result.State switch
         {
@@ -273,14 +391,15 @@ public partial class MainWindow : Window
             OptimizationState.Unavailable => ("Limpeza indisponível", "#FFCE81"),
             _ => ("Falha na limpeza", "#FF9E9E")
         };
+        if (automatic) title = $"Automática · {title}";
         OptimizationTitle.Text = simulation ? $"Simulação · {title}" : title;
         OptimizationTitle.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         bool notGranted = result.State is OptimizationState.PermissionDenied or OptimizationState.AuthorizationDenied
             or OptimizationState.AuthorizationCancelled or OptimizationState.AuthorizationUnavailable;
-        AuthorizationPanel.Visibility = result.State == OptimizationState.PermissionDenied ? Visibility.Visible : Visibility.Collapsed;
+        AuthorizationPanel.Visibility = !automatic && result.State == OptimizationState.PermissionDenied ? Visibility.Visible : Visibility.Collapsed;
         AuthorizationHint.Text = "Na edição MSI, o administrador autoriza o componente opcional durante a instalação.";
         AuthorizeButton.Content = "_Sobre a autorização";
-        SuggestionsPanel.Visibility = notGranted || result.State is OptimizationState.Unavailable or OptimizationState.Failed
+        SuggestionsPanel.Visibility = !automatic && (notGranted || result.State is OptimizationState.Unavailable or OptimizationState.Failed)
             ? Visibility.Visible : Visibility.Collapsed;
         RenderSuggestions();
 
@@ -303,7 +422,7 @@ public partial class MainWindow : Window
                 ? $"Nenhuma memória liberada (0 bytes). {detail}"
                 : detail;
         }
-        if (CompactView.Visibility == Visibility.Visible)
+        if (!automatic && CompactView.Visibility == Visibility.Visible && IsVisible)
             Dispatcher.BeginInvoke(() => FeedbackPanel.BringIntoView(), DispatcherPriority.Loaded);
     }
 

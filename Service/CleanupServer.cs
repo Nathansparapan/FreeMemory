@@ -45,7 +45,7 @@ internal sealed class CleanupServer(string authorizedSid)
             return;
         }
 
-        cancellation.ThrowIfCancellationRequested();
+        timeout.Token.ThrowIfCancellationRequested();
         if (!ServiceLayout.StateIsProtected() || !ServiceLayout.TryReadAuthorizedSid(out var configured) ||
             configured != authorizedSid)
         {
@@ -54,6 +54,7 @@ internal sealed class CleanupServer(string authorizedSid)
         }
 
         var reservation = ReserveAttempt();
+        timeout.Token.ThrowIfCancellationRequested();
         var result = reservation ?? WindowsCacheOptimizer.Optimize();
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         await Reply(pipe, result, timeout.Token);

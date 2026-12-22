@@ -12,8 +12,10 @@ public static class InstalledCacheClient
     private const uint ServiceQueryConfig = 0x0001, ServiceQueryStatus = 0x0004, ServiceStart = 0x0010;
 
     // Null means the service is absent, so the portable application can try its existing token.
-    public static OptimizationResult? TryOptimize()
+    public static OptimizationResult? TryOptimize(CancellationToken cancellation = default,
+        Func<bool>? mayRequest = null)
     {
+        cancellation.ThrowIfCancellationRequested();
         using var manager = OpenSCManager(null, null, 1);
         if (manager.IsInvalid) return Failure(Marshal.GetLastPInvokeError());
 
@@ -35,14 +37,18 @@ public static class InstalledCacheClient
             if (!IsExpectedService(service))
                 return new(OptimizationState.AuthorizationUnavailable, Detail: "A instalação do componente não passou pela verificação de identidade.");
 
+            cancellation.ThrowIfCancellationRequested();
+            if (mayRequest is not null && !mayRequest()) return PressureUnavailable();
+            cancellation.ThrowIfCancellationRequested();
             var status = ReadStatus(service);
             if (status.State == 1 && !StartService(service, 0, IntPtr.Zero))
             {
                 int error = Marshal.GetLastPInvokeError();
                 if (error != 1056) return Failure(error);
             }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            return ConnectAndRequest(service, timeout.Token).GetAwaiter().GetResult();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            return ConnectAndRequest(service, timeout.Token, mayRequest).GetAwaiter().GetResult();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidDataException
             or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
@@ -54,7 +60,11 @@ public static class InstalledCacheClient
         }
     }
 
-    private static async Task<OptimizationResult> ConnectAndRequest(ServiceHandle service, CancellationToken cancellation)
+    private static OptimizationResult PressureUnavailable() => new(OptimizationState.Unavailable,
+        Detail: "As condições de memória não puderam ser confirmadas. Nenhuma solicitação de limpeza enviada.");
+
+    private static async Task<OptimizationResult> ConnectAndRequest(ServiceHandle service, CancellationToken cancellation,
+        Func<bool>? mayRequest)
     {
         const PipeAccessRights access = PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize;
         using var pipe = new NamedPipeClientStream(".", ServiceLayout.PipeName, access, PipeOptions.Asynchronous,
@@ -73,6 +83,8 @@ public static class InstalledCacheClient
         if (!IsExpectedService(service) || verifiedStatus.State != 4 || verifiedStatus.ProcessId != pid)
             return new(OptimizationState.Unavailable, Detail: "Executável do serviço não confirmado. Nenhuma solicitação enviada.");
 
+        cancellation.ThrowIfCancellationRequested();
+        if (mayRequest is not null && !mayRequest()) return PressureUnavailable();
         pipe.ReadMode = PipeTransmissionMode.Message;
         await pipe.WriteAsync(CleanupProtocol.Request.ToArray(), cancellation);
         var reply = new byte[CleanupProtocol.MaximumReply + 1];

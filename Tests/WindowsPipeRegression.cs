@@ -43,13 +43,26 @@ internal static class WindowsPipeRegression
         {
             using var current = WindowsIdentity.GetCurrent();
             string? identifiedSid = null;
+            var interactiveSid = new SecurityIdentifier("S-1-5-4");
+            var networkSid = new SecurityIdentifier("S-1-5-2");
+            var currentPrincipal = new WindowsPrincipal(current);
+            bool? identifiedInteractive = null, identifiedNetwork = null;
             server.RunAsClient(() =>
             {
                 using var identity = WindowsIdentity.GetCurrent(true);
                 identifiedSid = identity?.User?.Value;
+                if (identity != null)
+                {
+                    var principal = new WindowsPrincipal(identity);
+                    identifiedInteractive = principal.IsInRole(interactiveSid);
+                    identifiedNetwork = principal.IsInRole(networkSid);
+                }
             });
             if (identifiedSid is null || identifiedSid != current.User?.Value)
                 throw new Exception("Identificação do usuário do pipe incorreta.");
+            if (identifiedInteractive != currentPrincipal.IsInRole(interactiveSid) ||
+                identifiedNetwork != currentPrincipal.IsInRole(networkSid))
+                throw new Exception("Identificação dos grupos de logon do cliente incorreta.");
             // Only test the transport with fictional readings. No Windows cache call.
             var fake = new OptimizationResult(OptimizationState.Reduced, new(500, 1000), new(200, 900));
             await server.WriteAsync(CleanupProtocol.Encode(fake), timeout.Token);

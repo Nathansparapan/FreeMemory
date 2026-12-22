@@ -106,4 +106,5 @@ try
 catch (InvalidDataException) { Console.WriteLine("OK: rejeição de resposta acima do limite"); }
 if (OperatingSystem.IsWindows())
     await WindowsPipeRegression.Run();
+OptimizationScheduleRegression.Run();
 Console.WriteLine("Todos os testes passaram.");
